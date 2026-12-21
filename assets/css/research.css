@@ -678,7 +678,10 @@ main .dark h2 span {color:rgb(241 235 221/.66)}
 }
 
 #comparison .wrap {container-type:inline-size}
-@container (min-width:610px) and (max-width:1260px) {
-  #comparison .picker {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:900px;align-items:stretch}
+@container (min-width:610px) and (max-width:1390px) {
+  #comparison .picker {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:740px;align-items:stretch}
   #comparison .picker button {padding-inline:6px}
+}
+@container (min-width:950px) and (max-width:1390px) {
+  #comparison .picker {grid-template-columns:repeat(5,minmax(0,1fr));max-width:1060px}
 }

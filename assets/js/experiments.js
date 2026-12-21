@@ -1,6 +1,7 @@
 const comparisons = [
   {id:'S08', name:'Bowl to cabinet', suite:'Spatial', title:'Put the bowl at the center of the table on the cabinet.'},
   {id:'S00', name:'Butter to plate', suite:'Spatial', title:'Put the butter on the plate.'},
+  {id:'O03', name:'BBQ sauce to basket', suite:'Object', title:'Pick up the BBQ sauce and place it in the basket.'},
   {id:'G05', name:'Wine to plate', suite:'Goal', title:'Put the wine bottle on the plate.'},
   {id:'G03', name:'Tomato sauce to cabinet', suite:'Goal', title:'Put the tomato sauce on top of the cabinet.'},
   {id:'S03', name:'Orange juice to plate', suite:'Spatial', title:'Put the orange juice on the plate.'},
