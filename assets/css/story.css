@@ -135,7 +135,7 @@ h1 {font:400 clamp(54px,5.8vw,84px)/1.04 Cormorant,Georgia,serif;font-variant:sm
   .story-controls p {font-size:17px;min-height:4.5em}
 }
 
-@font-face {font-family:Exo; font-style:italic; font-weight:100 900; font-display:swap; src:url(exo-latin-wght-italic.woff2)}
+@font-face {font-family:Exo; font-style:italic; font-weight:100 900; font-display:swap; src:url(../fonts/exo-latin-wght-italic.woff2)}
 .drawing text[font-style="italic"] {font-family:Exo,Outfit,sans-serif}
 #results .lead {max-width:840px;text-wrap:pretty}
 #results strong {font-weight:550;color:var(--ink)}

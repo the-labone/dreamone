@@ -61,7 +61,7 @@ const comparisons = [
     ui.paint(0);
     for(const v of videos) {
       v.pause();
-      const path='compare/tasks/'+item.id+'/'+v.dataset.file;
+      const path='assets/media/comparison/'+item.id+'/'+v.dataset.file;
       v.poster=path+'.jpg';
       v.preload=inView ? 'auto' : 'none';
       v.src=path+'.mp4';

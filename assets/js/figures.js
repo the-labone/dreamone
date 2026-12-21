@@ -12,7 +12,7 @@ function buildFigures() {
     return '<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="'+color+'" font-size="'+size+'" font-weight="'+weight+'" font-style="'+(italic?'italic':'normal')+'">'+text+'</text>';
   }
   function image(name,x,y,w,h,fit='meet',extra='') {
-    return '<image href="art/'+name+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="'+(fit==='none'?'none':'xMidYMid '+fit)+'" '+extra+'/>';
+    return '<image href="assets/figures/'+name+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" preserveAspectRatio="'+(fit==='none'?'none':'xMidYMid '+fit)+'" '+extra+'/>';
   }
   function line(d,color=ink,arrow=true,dash=false) {
     return '<path class="edge" d="'+d+'" fill="none" stroke="'+color+'" stroke-width="1.8" stroke-linecap="round" pathLength="1" '+(dash?'stroke-dasharray=".024 .02" ':'')+(arrow?'marker-end="url(#tip)"':'')+'/>';

@@ -36,11 +36,11 @@ const tasks = {
     ['sim-put-the-orange-juice-on-the-plate', 'Orange juice', 'Spatial'],
     ['sim-pick-up-the-bbq-sauce-and-place-it-in-the-basket', 'BBQ sauce', 'Object'],
     ['sim-put-the-tomato-sauce-on-top-of-the-cabinet', 'Tomato sauce', 'Goal'],
-    ["sim-put-the-butter-on-the-plate", "Butter to plate", "Spatial", "compare/sim0"],
-    ["sim-pick-up-the-cream-cheese-and-place-it-in-the-basket", "Cream cheese to basket", "Object", "compare/sim2"],
-    ["sim-pick-up-the-butter-and-place-it-in-the-basket", "Butter to basket", "Object", "compare/sim4"],
-    ["sim-put-the-wine-bottle-on-the-plate", "Wine to plate", "Goal", "compare/sim5"],
-    ["sim-put-the-cream-cheese-on-the-stove", "Cheese to stove", "Goal", "compare/sim6"]
+    ["sim-put-the-butter-on-the-plate", "Butter to plate", "Spatial"],
+    ["sim-pick-up-the-cream-cheese-and-place-it-in-the-basket", "Cream cheese to basket", "Object"],
+    ["sim-pick-up-the-butter-and-place-it-in-the-basket", "Butter to basket", "Object"],
+    ["sim-put-the-wine-bottle-on-the-plate", "Wine to plate", "Goal"],
+    ["sim-put-the-cream-cheese-on-the-stove", "Cheese to stove", "Goal"]
   ]
 };
 
@@ -60,7 +60,7 @@ let scene = 0;
 
 // Playback timing is baked into the native-resolution exports.
 function realSource(slug) {
-  return 'hd/smooth2x-' + slug;
+  return 'assets/media/real/' + slug;
 }
 
 function allowed(element) {
@@ -167,7 +167,7 @@ if (reel.requestVideoFrameCallback) {
 reel.onplay = reel.onpause = updatePause;
 reel.loop = true;
 setVideoPace(reel, 1.25); // 2× Smooth source, 2.5× average playback.
-reel.src = 'hd/reel-gallery-smooth.mp4';
+reel.src = 'assets/media/hero.mp4';
 function updatePause() {
   const stopped = reel.paused;
   $('#pause').textContent = stopped ? '▶' : 'Ⅱ';
@@ -231,8 +231,8 @@ const trials = Array.from({length:6}, (_, i) => {
   setVideoPace(video);
   video.muted = video.loop = video.playsInline = true;
   video.preload = 'none';
-  video.src = i < 3 ? `art/trial${i}.mp4` : `art/brief/trial${i}-native.mp4`;
-  video.poster = 'art/trial' + i + '.jpg';
+  video.src = `assets/media/transfer/trial${i}.mp4`;
+  video.poster = 'assets/media/transfer/trial' + i + '.jpg';
   video.setAttribute('aria-label', (i < 3 ? 'Milk' : 'Lemon') + ' · ' + ['Base policy','Dream','DreamOne'][i % 3]);
   if (i % 3 === 0) {
     const task = document.createElement('div');
@@ -412,7 +412,7 @@ $('#film').onclick = () => {
   $('#caption').textContent = 'DreamOne';
   dialog.showModal();
   syncAll();
-  player.src = 'assets/overview.mp4';
+  player.src = 'assets/media/overview.mp4';
   player.play().catch(() => player.focus());
 };
 $('dialog button').onclick = () => dialog.close();
@@ -458,7 +458,6 @@ function choose(index, userAction = true) {
   const count = tasks[group].length;
   current = (index + count) % count;
   const [slug, label, base, adapted] = tasks[group][current];
-  const media = group === 'sim' && adapted ? adapted : 'assets/' + slug;
   $('#count').textContent = (current + 1) + ' / ' + count;
   $('#instruction').textContent = instruction(slug);
   $('#context').textContent = group === 'sim' ? 'Simulation · ' + base + ' OOD' : 'Real world · ' + tasks.real[current][4] + ' task';
@@ -470,8 +469,8 @@ function choose(index, userAction = true) {
       '<div class="score">DreamOne <b>' + adapted + '%</b></div>' +
       '<small>Success rate over 10 trials per policy.</small>';
   }
-  const source = group === 'sim' ? media : realSource(slug);
-  if (group === 'real' && demo.src.includes('/hd/')) bridgeTask();
+  const source = group === 'sim' ? 'assets/media/simulation/' + slug : realSource(slug);
+  if (group === 'real' && demo.src.includes('/media/real/')) bridgeTask();
   else { ++taskChange; still.hidden = true; }
   demo.poster = source + '.jpg';
   // Real-world clips already average 2× with Smooth timing. Play at 3×.
@@ -497,7 +496,7 @@ function renderGroup(key, index = 0, userAction = true) {
     const button = document.createElement('button');
     const image = document.createElement('img');
     image.alt = '';
-    image.src = (key === 'real' ? 'thumbnails/' + slug : tasks.sim[position][3] || 'assets/' + slug) + '.jpg';
+    image.src = (key === 'real' ? 'assets/media/real/thumbnails/' + slug : 'assets/media/simulation/' + slug) + '.jpg';
     const name = document.createElement('span');
     name.textContent = label;
     button.append(image, name);
