@@ -1,0 +1,659 @@
+const $ = selector => document.querySelector(selector);
+// Set both rates so replacing a video's source keeps the same pace.
+function setVideoPace(video, rate = 0.9) {
+  video.defaultPlaybackRate = video.playbackRate = rate;
+}
+document.querySelectorAll('video').forEach(setVideoPace);
+
+const reel = $('#reel');
+const demo = $('#demo');
+const dialog = $('dialog');
+const player = $('dialog video');
+const list = $('.list');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Success percentages for Cosmos3-Nano and DreamOne, from the Franka results table.
+const tasks = {
+  real: [
+    ['put-the-towel-on-the-plate', 'Towel to plate', 40, 90, 'Unseen'],
+    ['close-the-microwave', 'Close microwave', 60, 100, 'Seen'],
+    ['move-the-green-grapes-from-the-blue-bowl-into-the-black-tray', 'Grapes to tray', 20, 60, 'Unseen'],
+    ['close-the-top-drawer', 'Close drawer', 80, 90, 'Seen'],
+    ['put-the-bread-into-the-metal-pan', 'Bread to pan', 30, 90, 'Unseen'],
+    ['move-the-green-grapes-from-the-white-plate-into-the-green-bowl', 'Grapes to bowl', 50, 90, 'Unseen'],
+    ['put-the-lemon-on-the-white-plate', 'Lemon to plate', 10, 40, 'Unseen'],
+    ['move-the-purple-grapes-from-the-white-plate-into-the-metal-pan', 'Grapes to pan', 30, 80, 'Unseen'],
+    ['put-the-bread-into-the-green-bowl', 'Bread to bowl', 40, 80, 'Unseen'],
+    ['put-the-green-bottle-into-the-green-bowl', 'Bottle to bowl', 10, 30, 'Unseen'],
+    ['put-the-orange-on-the-white-plate', 'Orange to plate', 60, 90, 'Unseen'],
+    ['put-the-screwdriver-on-the-white-plate', 'Screwdriver to plate', 20, 60, 'Unseen'],
+    ['hang-the-towel', 'Hang towel', 60, 60, 'Seen'],
+    ['stack-the-blue-bowl-on-the-green-bowl', 'Stack bowls', 80, 80, 'Seen'],
+    ['insert-the-marker-into-the-mug', 'Insert marker', 80, 100, 'Seen']
+  ],
+  sim: [
+    ['sim-put-the-cream-cheese-in-the-basket', 'Cream cheese', 'Goal'],
+    ['sim-put-the-orange-juice-on-the-plate', 'Orange juice', 'Spatial'],
+    ['sim-pick-up-the-bbq-sauce-and-place-it-in-the-basket', 'BBQ sauce', 'Object'],
+    ['sim-put-the-tomato-sauce-on-top-of-the-cabinet', 'Tomato sauce', 'Goal'],
+    ["sim-put-the-butter-on-the-plate", "Butter to plate", "Spatial", "compare/sim0"],
+    ["sim-pick-up-the-cream-cheese-and-place-it-in-the-basket", "Cream cheese to basket", "Object", "compare/sim2"],
+    ["sim-pick-up-the-butter-and-place-it-in-the-basket", "Butter to basket", "Object", "compare/sim4"],
+    ["sim-put-the-wine-bottle-on-the-plate", "Wine to plate", "Goal", "compare/sim5"],
+    ["sim-put-the-cream-cheese-on-the-stove", "Cheese to stove", "Goal", "compare/sim6"]
+  ]
+};
+
+function instruction(slug) {
+  const words = slug.replace(/^sim-/, '').replaceAll('-', ' ').replace('bbq', 'BBQ');
+  return words[0].toUpperCase() + words.slice(1) + '.';
+}
+
+const hero = $('.hero');
+const stories = [$('#method'), $('#pipeline')];
+const sequence = $('.sequence');
+const visible = new Set();
+const paused = new Set(reduced ? [demo, hero, ...stories] : []);
+const highlights = ['put-the-towel-on-the-plate', 'close-the-top-drawer',
+  'move-the-green-grapes-from-the-blue-bowl-into-the-black-tray', 'close-the-microwave'];
+let scene = 0;
+
+// Playback timing is baked into the native-resolution exports.
+function realSource(slug) {
+  return 'hd/smooth2x-' + slug;
+}
+
+function allowed(element) {
+  return !dialog.open && !document.hidden && visible.has(element) && !paused.has(element);
+}
+function sync(video) {
+  if (allowed(video)) video.play().catch(() => {});
+  else video.pause();
+}
+function syncAll() {
+  sync(demo);
+  animations.forEach(control => control.sync());
+  if (allowed(hero) && !visible.has(demo)) reel.play().catch(updatePause);
+  else reel.pause();
+  for (const row of trialRows) row.sync();
+}
+for (const video of [demo]) {
+  video.onpause = () => {
+    if (video.paused && allowed(video) && video.readyState >= 2) paused.add(video);
+  };
+  video.onplay = () => paused.delete(video);
+}
+
+const segments = highlights.map((slug, index) => {
+  const button = document.createElement('button');
+  button.setAttribute('aria-label', instruction(slug));
+  button.onclick = () => showScene(index);
+  $('.timeline').append(button);
+  return button;
+});
+// Frame boundaries printed by dreamone_highlights.py. Keep one decoder running
+// across cuts; the old shot stays opaque until its successor is on screen.
+const cuts = [0.0, 14.149994, 25.749989, 40.824989, 53.999992];
+const hold = document.createElement('canvas');
+hold.className = 'clip reel-hold';
+hold.setAttribute('aria-hidden', 'true');
+reel.after(hold);
+let held = false;
+let pending = null;
+function captureFrame() {
+  if (reduced || held || reel.readyState < 2) return;
+  hold.width = Math.min(reel.videoWidth, Math.max(1920, reel.clientWidth));
+  hold.height = Math.round(hold.width * reel.videoHeight / reel.videoWidth);
+  hold.getContext('2d').drawImage(reel, 0, 0, hold.width, hold.height);
+  hold.getAnimations().forEach(effect => effect.cancel());
+  hold.classList.add('active');
+  held = true;
+}
+function displayScene(index) {
+  scene = index;
+  const caption = $('#scene');
+  caption.textContent = instruction(highlights[index]);
+  if (held) {
+    held = false;
+    hold.classList.remove('active');
+    hold.animate([{opacity:1}, {opacity:0}], {duration:500, easing:'ease-in-out'});
+    caption.animate([{opacity:0},{opacity:1}], 440);
+  }
+  segments.forEach((button, position) => {
+    button.setAttribute('aria-current', position === index);
+    button.style.setProperty('--progress', position < index ? 1 : 0);
+  });
+}
+function followReel(time) {
+  if (pending !== null || reel.seeking) return;
+  let index = 0;
+  while (index + 1 < highlights.length && time + .001 >= cuts[index + 1]) index++;
+  if (index !== scene) displayScene(index);
+  const remaining = cuts[index + 1] - time;
+  if (remaining < .07 && !reel.paused) captureFrame();
+  segments[index].style.setProperty('--progress', (time - cuts[index]) / (cuts[index+1] - cuts[index]));
+}
+function showScene(index) {
+  captureFrame();
+  pending = (index + highlights.length) % highlights.length;
+  reel.currentTime = cuts[pending];
+  syncAll();
+}
+reel.onseeked = () => {
+  if (pending !== null) {
+    displayScene(pending);
+    pending = null;
+  }
+  followReel(reel.currentTime);
+};
+if (reel.requestVideoFrameCallback) {
+  function presented(_, frame) {
+    followReel(frame.mediaTime);
+    reel.requestVideoFrameCallback(presented);
+  }
+  reel.requestVideoFrameCallback(presented);
+} else {
+  // timeupdate alone can miss the final frames before a cut.
+  let tick;
+  const watch = () => {
+    followReel(reel.currentTime);
+    if (!reel.paused) tick = requestAnimationFrame(watch);
+  };
+  reel.addEventListener('playing', () => {
+    cancelAnimationFrame(tick);
+    watch();
+  });
+}
+reel.onplay = reel.onpause = updatePause;
+reel.loop = true;
+setVideoPace(reel, 1.25); // 2× Smooth source, 2.5× average playback.
+reel.src = 'hd/reel-gallery-smooth.mp4';
+function updatePause() {
+  const stopped = reel.paused;
+  $('#pause').textContent = stopped ? '▶' : 'Ⅱ';
+  $('#pause').setAttribute('aria-label', (stopped ? 'Play' : 'Pause') + ' background video');
+}
+$('#back').onclick = () => showScene(scene - 1);
+$('#forward').onclick = () => showScene(scene + 1);
+$('#pause').onclick = () => {
+  if (reel.paused) paused.delete(hero);
+  else paused.add(hero);
+  syncAll();
+};
+
+// Drive the timeline from the media clock without seeking during playback.
+function makeTimeline(label, lead, length) {
+  const bar = $('#timeline-template').content.firstElementChild.cloneNode(true);
+  const toggle = bar.querySelector('.play-toggle');
+  const replay = bar.querySelector('.replay');
+  const scrub = bar.querySelector('input');
+  const elapsed = bar.querySelector('.elapsed');
+  const duration = bar.querySelector('.duration');
+  const stamp = seconds => seconds.toFixed(1) + 's';
+  scrub.max = length;
+  scrub.setAttribute('aria-label', label + ' progress');
+  replay.title = 'Replay ' + label;
+  replay.setAttribute('aria-label',replay.title);
+  function setPaused(stopped) {
+    toggle.dataset.paused = stopped;
+    toggle.title = (stopped ? 'Play ' : 'Pause ') + label;
+    toggle.setAttribute('aria-label',toggle.title);
+  }
+  function paint(time) {
+    const t = Math.min(time, +scrub.max);
+    scrub.value = t;
+    scrub.style.setProperty('--progress', (100*t/scrub.max)+'%');
+    const text = stamp(t);
+    if (elapsed.textContent !== text) {
+      elapsed.textContent = text;
+      scrub.setAttribute('aria-valuetext',text+' of '+duration.textContent);
+    }
+  }
+  let frame;
+  function tick() {
+    paint(lead.currentTime);
+    if (!lead.paused) frame = requestAnimationFrame(tick);
+  }
+  lead.addEventListener('playing', () => {cancelAnimationFrame(frame);tick()});
+  lead.addEventListener('pause', () => cancelAnimationFrame(frame));
+  lead.addEventListener('loadedmetadata', () => {
+    scrub.max = lead.duration;
+    duration.textContent = stamp(lead.duration);
+    paint(lead.currentTime);
+  });
+  scrub.addEventListener('input', () => paint(+scrub.value));
+  duration.textContent = stamp(length);
+  paint(0);
+  return {bar,toggle,replay,scrub,paint,setPaused};
+}
+const trials = Array.from({length:6}, (_, i) => {
+  const video = document.createElement('video');
+  setVideoPace(video);
+  video.muted = video.loop = video.playsInline = true;
+  video.preload = 'none';
+  video.src = i < 3 ? `art/trial${i}.mp4` : `art/brief/trial${i}-native.mp4`;
+  video.poster = 'art/trial' + i + '.jpg';
+  video.setAttribute('aria-label', (i < 3 ? 'Milk' : 'Lemon') + ' · ' + ['Base policy','Dream','DreamOne'][i % 3]);
+  if (i % 3 === 0) {
+    const task = document.createElement('div');
+    task.className = 'trial-task';
+    task.innerHTML = i ? 'Lemon on a plate <span>Real world</span>' : 'Milk on a plate <span>Simulation</span>';
+    sequence.append(task);
+  }
+  const tile = document.createElement('div');
+  tile.className = 'trial-video';
+  if (i >= 3) {
+    // Keep the original camera crop independent of the outcome overlay.
+    tile.classList.add('camera-crop');
+    video.addEventListener('loadeddata', () => tile.classList.add('decoded'), {once:true});
+  }
+  // Outcomes of these six examples in the paper, not aggregate task rates.
+  const success = i % 3 === 2;
+  const badge = document.createElement('span');
+  badge.className = 'outcome ' + (success ? 'success' : 'failure');
+  badge.textContent = success ? 'Success' : 'Failure';
+  tile.append(video, badge);
+  sequence.append(tile);
+  return video;
+});
+// Keep each task at its original pace. The shorter lemon row loops independently.
+const trialRows = [trials.slice(0,3), trials.slice(3)].map((clips,row) => {
+  const lead = clips[0];
+  const ui = makeTimeline(row ? 'lemon task' : 'milk task', lead, row ? 6.4 : 9);
+  clips[2].closest('.trial-video').after(ui.bar);
+  let stopped = reduced;
+  function sync() {
+    ui.setPaused(stopped);
+    for (const clip of clips) {
+      if (!stopped && allowed(sequence)) clip.play().catch(() => {});
+      else clip.pause();
+    }
+  }
+  lead.ontimeupdate = () => {
+    if (stopped || !allowed(sequence)) return;
+    for (const clip of clips.slice(1)) {
+      if (!clip.seeking && Math.abs(clip.currentTime - lead.currentTime) > .18) {
+        clip.currentTime = lead.currentTime;
+      }
+    }
+  };
+  function seek(t) {
+    ui.paint(t);
+    for (const clip of clips) {clip.preload = 'auto'; clip.currentTime = t;}
+  }
+  ui.scrub.oninput = () => {stopped = true; sync(); seek(+ui.scrub.value);};
+  ui.toggle.onclick = () => {stopped = !stopped; sync();};
+  ui.replay.onclick = () => {seek(0); stopped = false; sync();};
+  ui.setPaused(stopped);
+  return {sync};
+});
+
+const chapters = [
+  [
+    ['Attempt','The base policy can close the drawer, but it leaves the towel on the stand on an unseen task.'],
+    ['Dream','The same model predicts how to grasp the towel and lift it off the stand.'],
+    ['Improve','After training on successful dreams, the robot removes the towel and puts it on the plate.'],
+    ['Transfer','The same approach applies to a broader range of tasks.']
+  ],[
+    ['Imagine','The model expands the instruction into detailed descriptions and imagines several possible futures.'],
+    ['Evaluate','The model applies its video understanding capabilities to evaluate whether the robot manipulates the right object and achieves the intended goal. It discards the failed attempt.'],
+    ['Train','Training combines expert demonstrations of seen tasks with selected dreams. No action data is needed for unseen tasks.'],
+    ['Act','Learning from its own dreams improves the model’s action generalization to unseen tasks.']
+  ]
+];
+const animations = stories.map((root, i) => {
+  const track = root.querySelector('.track');
+  const steps = chapters[i];
+  let step = 0, timer, running;
+  const play = document.createElement('button');
+  play.className = 'play-story';
+  const viewport = root.querySelector('.viewport');
+  viewport.addEventListener('pointerdown', () => {
+    paused.add(root);
+    sync();
+  });
+  const controls = steps.map(([label], j) => {
+    const button = document.createElement('button');
+    button.textContent = (i ? '0' + (j+1) + '  ' : '') + label;
+    button.onclick = () => {
+      paused.add(root);
+      if (!i) root.classList.add('manual-step');
+      render(j);
+      sync();
+    };
+    if (!i) {
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.textContent = '';
+    }
+    track.append(button);
+    return button;
+  });
+  if (i) track.append(play);
+  else {
+    const bar = root.querySelector('.illustration-player');
+    track.setAttribute('role', 'group');
+    track.setAttribute('aria-label', 'Illustration steps');
+    bar.insertBefore(play, track);
+  }
+  // Share a grid cell so the tallest caption sets the height before playback.
+  const captions = [];
+  const note = root.querySelector('.story-controls p');
+  const phrases = i
+    ? ['possible futures', 'video understanding capabilities',
+       'No action data is needed for unseen tasks', 'action generalization to unseen tasks']
+    : ['leaves the towel on the stand', 'grasp the towel and lift it off the stand',
+    'successful dreams', 'a broader range of tasks'];
+  steps.forEach(([,copy], j) => {
+    const line = document.createElement('span');
+    const [before, after] = copy.split(phrases[j]);
+    const emphasis = document.createElement('em');
+    emphasis.textContent = phrases[j];
+    line.append(before, emphasis, after);
+    line.setAttribute('aria-hidden', String(j !== 0));
+    note.append(line);
+    captions.push(line);
+  });
+  function render(index) {
+    step = index;
+    root.dataset.step = step;
+    const drawing = viewport.querySelector('.drawing');
+    const focus = (i ? [.25,.27,.75,.75] : [.19,.46,.69,.85])[step];
+    viewport.scrollTo({left:drawing.clientWidth*focus - viewport.clientWidth/2,
+      behavior: reduced || !visible.has(root) ? 'instant' : 'smooth'});
+    root.querySelectorAll('[data-point]').forEach(node => {
+      node.classList.toggle('current-part', Number(node.dataset.point) === step);
+      node.classList.toggle('upcoming', Number(node.dataset.point) > step);
+    });
+    captions.forEach((line,j) => line.setAttribute('aria-hidden', String(j !== step)));
+    controls.forEach((button,j) => button.setAttribute('aria-pressed', j === step));
+  }
+  function sync() {
+    if (running === allowed(root) && play.textContent) {
+      updateLabel();
+      return;
+    }
+    running = allowed(root);
+    clearInterval(timer);
+    root.classList.toggle('running', allowed(root));
+    if (allowed(root)) timer = setInterval(() => render((step+1)%steps.length), 4500);
+    updateLabel();
+  }
+  function updateLabel() {
+    play.textContent = paused.has(root) ? '▶' : 'Ⅱ';
+    play.setAttribute('aria-label', paused.has(root) ? 'Play animation' : 'Pause animation');
+  }
+  play.onclick = () => {
+    root.classList.remove('manual-step');
+    if (paused.has(root)) paused.delete(root);
+    else paused.add(root);
+    sync();
+  };
+  root.querySelectorAll('.drawing [data-point]').forEach(node => {
+    node.onclick = () => controls[Number(node.dataset.point)].click();
+  });
+  render(0);
+  return {sync};
+});
+displayScene(0);
+const observer = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (entry.intersectionRatio >= .2) {
+      visible.add(entry.target);
+      if (entry.target.matches('.charts')) entry.target.classList.add('entered');
+    } else visible.delete(entry.target);
+  }
+  syncAll();
+}, {threshold:.2});
+[hero, demo, ...stories, sequence, $('.charts')].forEach(element => observer.observe(element));
+document.addEventListener('visibilitychange', syncAll);
+
+$('#film').onclick = () => {
+  $('#caption').textContent = 'DreamOne';
+  dialog.showModal();
+  syncAll();
+  player.src = 'assets/overview.mp4';
+  player.play().catch(() => player.focus());
+};
+$('dialog button').onclick = () => dialog.close();
+dialog.onclose = () => {
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+  syncAll();
+};
+
+let group = 'real';
+let current = 0;
+// Preserve the outgoing frame while the new task loads, including on slow networks.
+const still = document.createElement('canvas');
+still.className = 'task-still';
+still.setAttribute('aria-hidden', 'true');
+demo.after(still);
+let taskChange = 0;
+function bridgeTask() {
+  const id = ++taskChange;
+  if (reduced || !visible.has(demo)) { still.hidden = true; return; }
+  if (demo.readyState >= 2 && demo.videoWidth) {
+    still.width = Math.min(demo.videoWidth, 1920);
+    still.height = Math.round(still.width * demo.videoHeight / demo.videoWidth);
+    still.getContext('2d').drawImage(demo, 0, 0, still.width, still.height);
+    still.getAnimations().forEach(effect => effect.cancel());
+    still.hidden = false;
+  }
+  const clear = () => {
+    demo.removeEventListener('loadeddata', clear);
+    demo.removeEventListener('error', clear);
+    clearTimeout(timeout);
+    if (id !== taskChange || still.hidden) return;
+    const fade = still.animate([{opacity:1}, {opacity:0}], {duration:380, easing:'ease-in-out'});
+    fade.onfinish = () => { if (id === taskChange) still.hidden = true; };
+  };
+  demo.addEventListener('loadeddata', clear, {once:true});
+  demo.addEventListener('error', clear, {once:true});
+  const timeout = setTimeout(clear, 2200);
+}
+still.hidden = true;
+function choose(index, userAction = true) {
+  const count = tasks[group].length;
+  current = (index + count) % count;
+  const [slug, label, base, adapted] = tasks[group][current];
+  const media = group === 'sim' && adapted ? adapted : 'assets/' + slug;
+  $('#count').textContent = (current + 1) + ' / ' + count;
+  $('#instruction').textContent = instruction(slug);
+  $('#context').textContent = group === 'sim' ? 'Simulation · ' + base + ' OOD' : 'Real world · ' + tasks.real[current][4] + ' task';
+  const scores = $('#scores');
+  if (group === 'sim') {
+    scores.textContent = 'Successful DreamOne rollout in simulation. Explore the ' + base.toLowerCase() + ' split in the results below.';
+  } else {
+    scores.innerHTML = '<div class="score">Cosmos3-Nano <b>' + base + '%</b></div>' +
+      '<div class="score">DreamOne <b>' + adapted + '%</b></div>' +
+      '<small>Success rate over 10 trials per policy.</small>';
+  }
+  const source = group === 'sim' ? media : realSource(slug);
+  if (group === 'real' && demo.src.includes('/hd/')) bridgeTask();
+  else { ++taskChange; still.hidden = true; }
+  demo.poster = source + '.jpg';
+  // Real-world clips already average 2× with Smooth timing. Play at 3×.
+  setVideoPace(demo, group === 'real' ? 1.5 : 0.9);
+  demo.src = source + '.mp4';
+  demo.setAttribute('aria-label', label);
+  if (userAction) paused.delete(demo);
+  sync(demo);
+  Array.from(list.children).forEach((button, position) => {
+    button.setAttribute('aria-pressed', position === current);
+  });
+  const active = list.children[current];
+  list.scrollLeft += active.getBoundingClientRect().left - list.getBoundingClientRect().left -
+    (list.clientWidth - active.offsetWidth) / 2;
+}
+const filters = document.querySelectorAll('[data-group]');
+function renderGroup(key, index = 0, userAction = true) {
+  group = key;
+  $('#demos').classList.toggle('simulation', key === 'sim');
+  filters.forEach(button => button.setAttribute('aria-pressed', button.dataset.group === key));
+  list.replaceChildren();
+  tasks[key].forEach(([slug, label], position) => {
+    const button = document.createElement('button');
+    const image = document.createElement('img');
+    image.alt = '';
+    image.src = (key === 'real' ? 'thumbnails/' + slug : tasks.sim[position][3] || 'assets/' + slug) + '.jpg';
+    const name = document.createElement('span');
+    name.textContent = label;
+    button.append(image, name);
+    if (key === 'real') {
+      const split = document.createElement('small');
+      split.textContent = tasks.real[position][4];
+      button.append(split);
+    }
+    button.onclick = () => choose(position);
+    list.append(button);
+  });
+  choose(index, userAction);
+}
+filters.forEach(button => button.onclick = () => renderGroup(button.dataset.group));
+$('#prev').onclick = () => choose(current - 1);
+$('#next').onclick = () => choose(current + 1);
+$('#lemon').onclick = () => {
+  renderGroup('real', tasks.real.findIndex(([slug]) => slug.includes('lemon')));
+  $('.stage').scrollIntoView({block:'center'});
+};
+renderGroup('real', 0, false);
+
+function chart(selector, target, labels, series) {
+  const options = $(selector);
+  const bars = labels.map(label => {
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.innerHTML = '<span>' + label + '</span><i></i><b></b>';
+    $(target).append(bar);
+    return bar;
+  });
+  for (const [key, values] of Object.entries(series)) {
+    const button = document.createElement('button');
+    button.textContent = key;
+    button.onclick = () => {
+      Array.from(options.children).forEach(item => item.setAttribute('aria-pressed', item === button));
+      values.forEach((value, index) => {
+        const bar = bars[index];
+        bar.style.setProperty('--rate', value + '%');
+        bar.querySelector('b').textContent = value.toFixed(1) + '%';
+      });
+    };
+    options.append(button);
+  }
+  options.firstElementChild.click();
+}
+chart('#suite', '#simchart', ['Cosmos3-Nano','Iteration 1','Iteration 2'], {
+  Average:[5,25.1,38.3], Spatial:[7.2,34.4,38.4], Object:[0,1.4,10.4], Goal:[7.8,39.6,66]
+});
+chart('#split', '#realchart', ['π₀.₅','DreamZero','Cosmos3-Nano','DreamOne'], {
+  '11 unseen tasks':[31.8,36.4,29.1,69.1], '5 seen tasks':[80,72,72,86]
+});
+
+$('#copy').onclick = async event => {
+  const button = event.currentTarget;
+  try {
+    await navigator.clipboard.writeText($('pre').textContent);
+    button.textContent = 'Copied ✓';
+  } catch {
+    window.getSelection().selectAllChildren($('pre'));
+    button.textContent = 'Text selected';
+  }
+  setTimeout(() => button.textContent = 'Copy BibTeX', 2200);
+};
+
+// The same outline drives the desktop margin and the mobile menu.
+const contents = $('#contents');
+const contentsToggle = $('#contents-toggle');
+const outline = [...contents.querySelectorAll('a')];
+const sections = outline.map(link => $(link.hash));
+const primary = [...document.querySelectorAll('header nav a')];
+const desktop = matchMedia('(min-width: 1160px)');
+function setMenu(open) {
+  contents.classList.toggle('open', open);
+  contentsToggle.setAttribute('aria-expanded', String(open));
+}
+contentsToggle.onclick = () => setMenu(!contents.classList.contains('open'));
+document.addEventListener('click', e => {
+  if (!contentsToggle.contains(e.target)) setMenu(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && contents.classList.contains('open')) {
+    setMenu(false);
+    contentsToggle.focus();
+  }
+});
+document.addEventListener('focusin', e => {
+  if (!contents.contains(e.target) && !contentsToggle.contains(e.target)) setMenu(false);
+});
+let lastChapter = -2;
+function markSection() {
+  const tops = sections.map(section => section.getBoundingClientRect().top);
+  const bottom = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+  const chapter = bottom ? sections.length-1 : tops.findLastIndex(t => t <= innerHeight*.34);
+  const onPaper = i => i>=0 && !sections[i].classList.contains('dark');
+  $('header').classList.toggle('on-paper',onPaper(tops.findLastIndex(t => t <= 62)));
+  contents.classList.toggle('visible',chapter>=0);
+  if (desktop.matches) {
+    outline.forEach(link => {
+      const box=link.getBoundingClientRect();
+      link.classList.toggle('on-paper',onPaper(tops.findLastIndex(t=>t<=box.top+box.height/2)));
+    });
+  }
+  if(chapter===lastChapter) return;
+  lastChapter=chapter;
+  let parent=chapter;
+  while(parent>=0 && outline[parent].classList.contains('sub')) parent--;
+  primary.forEach(link=>link.classList.toggle('active',link.hash===outline[parent]?.hash));
+  outline.forEach((link,i)=>{
+    if(i===chapter) link.setAttribute('aria-current','location');
+    else link.removeAttribute('aria-current');
+    link.classList.toggle('chapter',i===parent);
+  });
+}
+let pendingFrame = false;
+function queueSection() {
+  if(pendingFrame) return;
+  pendingFrame=true;
+  requestAnimationFrame(()=>{pendingFrame=false;markSection()});
+}
+desktop.addEventListener('change',()=>{setMenu(false);queueSection()});
+window.addEventListener('scroll',queueSection,{passive:true});
+window.addEventListener('resize',queueSection);
+window.addEventListener('load',queueSection);
+markSection();
+
+if (!reduced) {
+  const title = $('.cover'), shade = $('.shade'), reelbar = $('.reelbar');
+  let lastFade;
+  function fadeCover() {
+    const t = Math.min(1, Math.max(0, scrollY / (innerHeight * .32)));
+    const p = t*t*(3-2*t);
+    if (p === lastFade) return;
+    lastFade = p;
+    hero.classList.toggle('resting', p === 0);
+    hero.style.setProperty('--open', p.toFixed(4));
+    title.style.opacity = Math.max(0, 1 - 1.45*p);
+    title.style.transform = 'translateY(' + (-7*p) + 'vh)';
+    shade.style.opacity = 1-.88*p;
+
+    title.inert = p >= .69;
+
+  }
+  addEventListener('scroll',fadeCover,{passive:true});
+  addEventListener('resize',fadeCover);
+  fadeCover();
+}
+
+// Animate headings once at entry. Content remains visible without this enhancement.
+if (!reduced) {
+  const entrance = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) {
+      e.target.classList.add('in-view');
+      entrance.unobserve(e.target);
+    }
+  }, {threshold:.12});
+  document.querySelectorAll('.story-head,.case-copy,.finding,#results h2,#demos h2,#efficiency h2,.bib')
+    .forEach(node=>entrance.observe(node));
+}
