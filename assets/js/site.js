@@ -4,6 +4,73 @@ function setVideoPace(video, rate = 0.9) {
   video.defaultPlaybackRate = video.playbackRate = rate;
 }
 
+// Use hardware-efficient AV1 when available. Pass ?codec=h264 to bypass it.
+const allowAV1 = new URLSearchParams(location.search).get('codec') !== 'h264';
+const av1Renditions = new Map([
+  ['assets/media/hero.mp4?v=smooth51', 'assets/media/hero-av1.mp4'],
+  ['assets/media/overview.mp4?v=54', 'assets/media/overview-av1.mp4'],
+  ['assets/media/real/put-the-towel-on-the-plate.mp4?v=smooth51','assets/media/real/towel-av1.mp4'],
+  ['assets/media/real/close-the-microwave.mp4?v=smooth51','assets/media/real/microwave-av1.mp4']
+]);
+const av1Ready = new Set();
+let avoidAv1 = false;
+async function probeDecode(rate) {
+  if (!allowAV1 || !navigator.mediaCapabilities?.decodingInfo) return;
+  try {
+    const codec = 'av01.0.13M.08';
+    const result = await navigator.mediaCapabilities.decodingInfo({type:'file',video:{
+      contentType:'video/mp4; codecs="'+codec+'"',width:3840,height:2160,framerate:rate,bitrate:20000000
+    }});
+    if (result.supported && result.smooth && result.powerEfficient) av1Ready.add(rate);
+  } catch { /* Keep the source that already works on this browser. */ }
+}
+const probes = [probeDecode(40),probeDecode(60)];
+const sourceWatchers = new WeakMap();
+function clearSourceWatch(video) {
+  sourceWatchers.get(video)?.abort();
+  sourceWatchers.delete(video);
+}
+function selectSource(video, original, rate) {
+  clearSourceWatch(video);
+  const candidate = av1Renditions.get(original);
+  if (!candidate || avoidAv1 || !av1Ready.has(rate)) {
+    video.src = original;
+    return;
+  }
+  const watcher = new AbortController();
+  sourceWatchers.set(video,watcher);
+  const opts = {signal:watcher.signal};
+  let last, badWindows = 0, resumeAt = 0;
+  function fallback() {
+    if (watcher.signal.aborted) return;
+    const t = video.currentTime || resumeAt;
+    const resume = !video.paused || !!video.error;
+    avoidAv1 = true;
+    clearSourceWatch(video);
+    video.src = original;
+    if (t > 0) video.currentTime = t;
+    if (resume) video.play().catch(()=>{});
+  }
+  video.addEventListener('error',fallback,opts);
+  video.addEventListener('seeking',()=>{ last = null; badWindows = 0; },opts);
+  video.addEventListener('timeupdate',()=>{
+    resumeAt = video.currentTime;
+    if (!video.getVideoPlaybackQuality || video.paused || video.seeking || document.hidden) {
+      last = null;
+      return;
+    }
+    const q = video.getVideoPlaybackQuality();
+    if (!last) {last = q; return;}
+    const count = q.totalVideoFrames - last.totalVideoFrames;
+    if (count < rate * 2) return;
+    const loss = (q.droppedVideoFrames - last.droppedVideoFrames) / count;
+    last = q;
+    badWindows = loss > .025 ? badWindows + 1 : 0;
+    if (badWindows >= 2) fallback();
+  },opts);
+  video.src = candidate;
+}
+
 const reel = $('#reel');
 const demo = $('#demo');
 const dialog = $('dialog');
@@ -92,6 +159,11 @@ const segments = highlights.map((slug, index) => {
 });
 // First presentation timestamp of each shot in this particular export.
 const cuts = [0, 14.14515, 25.74117, 40.83599, 54.006];
+reel.addEventListener('loadedmetadata', () => {
+  const times = reel.currentSrc.includes('hero-av1.mp4')
+    ? [14.15, 25.74998, 40.82498] : [14.14515, 25.74117, 40.83599];
+  cuts.splice(1,4,...times,reel.duration);
+});
 const hold = document.createElement('canvas');
 hold.className = 'clip reel-hold';
 hold.setAttribute('aria-hidden','true');
@@ -99,18 +171,20 @@ reel.after(hold);
 let held = false, pending = null, fading = null;
 function captureFrame() {
   if (reduced || held || reel.readyState < 2 || !reel.videoWidth) return;
-  if (hold.width !== reel.videoWidth || hold.height !== reel.videoHeight) {
-    hold.width = reel.videoWidth;
-    hold.height = reel.videoHeight;
+  const scale = Math.min(1,Math.max(reel.clientWidth/reel.videoWidth,reel.clientHeight/reel.videoHeight)*devicePixelRatio);
+  const w = Math.round(reel.videoWidth*scale), h = Math.round(reel.videoHeight*scale);
+  if (hold.width !== w || hold.height !== h) {
+    hold.width = w;
+    hold.height = h;
   }
-  const ctx = hold.getContext('2d', {alpha:false});
+  const ctx = hold.getContext('2d', {alpha:true});
   // Preserve the displayed composite when the viewer clicks again mid-fade.
   const opacity = fading ? Number(getComputedStyle(hold).opacity) : 0;
   ctx.globalAlpha = 1 - opacity;
   ctx.drawImage(reel,0,0,hold.width,hold.height);
   ctx.globalAlpha = 1;
   if (fading) fading.cancel();
-  hold.style.opacity = '1';
+  hold.style.opacity = '.995';
   held = true;
 }
 function displayScene(index) {
@@ -121,7 +195,7 @@ function displayScene(index) {
     held = false;
     // The outgoing frame stays opaque until the new frame has actually painted.
     hold.style.opacity = '0';
-    fading = hold.animate([{opacity:1},{opacity:0}],
+    fading = hold.animate([{opacity:.995},{opacity:0}],
       {delay:34,fill:'backwards',duration:560,easing:'cubic-bezier(.37,0,.25,1)'});
   }
   segments.forEach((button, position) => {
@@ -137,7 +211,7 @@ function followReel(time) {
   if (index !== scene || pending !== null) displayScene(index);
   pending = null;
   const remaining = cuts[index + 1] - time;
-  if (remaining < .15 && remaining > .018 && !reel.paused) captureFrame();
+  if (remaining < .095 && remaining > .018 && !reel.paused) captureFrame();
   segments[index].style.setProperty('--progress', Math.min(1,(time - cuts[index]) / (cuts[index+1] - cuts[index])));
 }
 function showScene(index) {
@@ -172,7 +246,12 @@ if (reel.requestVideoFrameCallback) {
 reel.onplay = reel.onpause = updatePause;
 reel.loop = true;
 setVideoPace(reel, 1); // Already paced at 2× in the source.
-reel.src = 'assets/media/hero.mp4?v=smooth51';
+function startReel() {
+  selectSource(reel, 'assets/media/hero.mp4?v=smooth51', 40);
+  syncAll();
+}
+if (allowAV1) Promise.race([probes[0], new Promise(resolve=>setTimeout(resolve,250))]).then(startReel);
+else reel.src = 'assets/media/hero.mp4?v=smooth51';
 function updatePause() {
   const stopped = reel.paused;
   $('#pause').textContent = stopped ? '▶' : 'Ⅱ';
@@ -418,11 +497,12 @@ $('#film').onclick = () => {
   dialog.showModal();
   syncAll();
   setVideoPace(player, 1);
-  player.src = 'assets/media/overview.mp4?v=52';
+  selectSource(player, 'assets/media/overview.mp4?v=54', 60);
   player.play().catch(() => player.focus());
 };
 $('dialog button').onclick = () => dialog.close();
 dialog.onclose = () => {
+  clearSourceWatch(player);
   player.pause();
   player.removeAttribute('src');
   player.load();
@@ -481,7 +561,15 @@ function choose(index, userAction = true) {
   demo.poster = source + '.jpg';
   // Real-world clips already average 2× with Smooth timing. Keep the original timing.
   setVideoPace(demo, group === 'real' ? 1 : 0.9);
-  demo.src = source + (group === 'real' ? '.mp4?v=smooth51' : '.mp4');
+  const file = source + (group === 'real' ? '.mp4?v=smooth51' : '.mp4');
+  if (allowAV1 && !demo.hasAttribute('src') && av1Renditions.has(file)) {
+    const initialTask = current;
+    Promise.race([probes[0], new Promise(resolve=>setTimeout(resolve,250))]).then(()=>{
+      if (group !== 'real' || current !== initialTask || demo.hasAttribute('src')) return;
+      selectSource(demo,file,40);
+      sync(demo);
+    });
+  } else selectSource(demo,file,40);
   demo.setAttribute('aria-label', label);
   if (userAction) paused.delete(demo);
   sync(demo);
