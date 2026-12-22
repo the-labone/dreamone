@@ -167,7 +167,7 @@ if (reel.requestVideoFrameCallback) {
 reel.onplay = reel.onpause = updatePause;
 reel.loop = true;
 setVideoPace(reel, 1.25); // 2× Smooth source, 2.5× average playback.
-reel.src = 'assets/media/hero.mp4?v=50';
+reel.src = 'assets/media/hero.mp4?v=smooth51';
 function updatePause() {
   const stopped = reel.paused;
   $('#pause').textContent = stopped ? '▶' : 'Ⅱ';
@@ -475,7 +475,7 @@ function choose(index, userAction = true) {
   demo.poster = source + '.jpg';
   // Real-world clips already average 2× with Smooth timing. Play at 3×.
   setVideoPace(demo, group === 'real' ? 1.5 : 0.9);
-  demo.src = source + (group === 'real' ? '.mp4?v=50' : '.mp4');
+  demo.src = source + (group === 'real' ? '.mp4?v=smooth51' : '.mp4');
   demo.setAttribute('aria-label', label);
   if (userAction) paused.delete(demo);
   sync(demo);
