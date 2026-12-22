@@ -685,3 +685,16 @@ main .dark h2 span {color:rgb(241 235 221/.66)}
 @container (min-width:950px) and (max-width:1390px) {
   #comparison .picker {grid-template-columns:repeat(5,minmax(0,1fr));max-width:1060px}
 }
+
+/* Keep the comparison labels legible without changing the smaller transfer clips. */
+#comparison .tile-video .outcome {
+  font-size:clamp(15px,1.17vw,17px);
+  padding:6px 14px;
+  gap:8px;
+  border-radius:24px;
+}
+#comparison .tile-video .outcome:before {width:8px;height:8px}
+@media(max-width:680px){
+  #comparison .tile-video .outcome {top:5px;left:5px;font-size:clamp(11px,3vw,13px);padding:3px 7px;gap:5px}
+  #comparison .tile-video .outcome:before {width:6px;height:6px}
+}

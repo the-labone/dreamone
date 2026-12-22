@@ -167,7 +167,7 @@ if (reel.requestVideoFrameCallback) {
 reel.onplay = reel.onpause = updatePause;
 reel.loop = true;
 setVideoPace(reel, 1.25); // 2× Smooth source, 2.5× average playback.
-reel.src = 'assets/media/hero.mp4';
+reel.src = 'assets/media/hero.mp4?v=50';
 function updatePause() {
   const stopped = reel.paused;
   $('#pause').textContent = stopped ? '▶' : 'Ⅱ';
@@ -412,7 +412,7 @@ $('#film').onclick = () => {
   $('#caption').textContent = 'DreamOne';
   dialog.showModal();
   syncAll();
-  player.src = 'assets/media/overview.mp4';
+  player.src = 'assets/media/overview.mp4?v=50';
   player.play().catch(() => player.focus());
 };
 $('dialog button').onclick = () => dialog.close();
@@ -475,7 +475,7 @@ function choose(index, userAction = true) {
   demo.poster = source + '.jpg';
   // Real-world clips already average 2× with Smooth timing. Play at 3×.
   setVideoPace(demo, group === 'real' ? 1.5 : 0.9);
-  demo.src = source + '.mp4';
+  demo.src = source + (group === 'real' ? '.mp4?v=50' : '.mp4');
   demo.setAttribute('aria-label', label);
   if (userAction) paused.delete(demo);
   sync(demo);
