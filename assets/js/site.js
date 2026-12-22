@@ -3,7 +3,6 @@ const $ = selector => document.querySelector(selector);
 function setVideoPace(video, rate = 0.9) {
   video.defaultPlaybackRate = video.playbackRate = rate;
 }
-document.querySelectorAll('video').forEach(setVideoPace);
 
 const reel = $('#reel');
 const demo = $('#demo');
@@ -91,22 +90,27 @@ const segments = highlights.map((slug, index) => {
   $('.timeline').append(button);
   return button;
 });
-// Frame boundaries printed by dreamone_highlights.py. Keep one decoder running
-// across cuts; the old shot stays opaque until its successor is on screen.
-const cuts = [0.0, 14.149994, 25.749989, 40.824989, 53.999992];
+// First presentation timestamp of each shot in this particular export.
+const cuts = [0, 14.14515, 25.74117, 40.83599, 54.006];
 const hold = document.createElement('canvas');
 hold.className = 'clip reel-hold';
-hold.setAttribute('aria-hidden', 'true');
+hold.setAttribute('aria-hidden','true');
 reel.after(hold);
-let held = false;
-let pending = null;
+let held = false, pending = null, fading = null;
 function captureFrame() {
-  if (reduced || held || reel.readyState < 2) return;
-  hold.width = Math.min(reel.videoWidth, Math.max(1920, reel.clientWidth));
-  hold.height = Math.round(hold.width * reel.videoHeight / reel.videoWidth);
-  hold.getContext('2d').drawImage(reel, 0, 0, hold.width, hold.height);
-  hold.getAnimations().forEach(effect => effect.cancel());
-  hold.classList.add('active');
+  if (reduced || held || reel.readyState < 2 || !reel.videoWidth) return;
+  if (hold.width !== reel.videoWidth || hold.height !== reel.videoHeight) {
+    hold.width = reel.videoWidth;
+    hold.height = reel.videoHeight;
+  }
+  const ctx = hold.getContext('2d', {alpha:false});
+  // Preserve the displayed composite when the viewer clicks again mid-fade.
+  const opacity = fading ? Number(getComputedStyle(hold).opacity) : 0;
+  ctx.globalAlpha = 1 - opacity;
+  ctx.drawImage(reel,0,0,hold.width,hold.height);
+  ctx.globalAlpha = 1;
+  if (fading) fading.cancel();
+  hold.style.opacity = '1';
   held = true;
 }
 function displayScene(index) {
@@ -115,9 +119,10 @@ function displayScene(index) {
   caption.textContent = instruction(highlights[index]);
   if (held) {
     held = false;
-    hold.classList.remove('active');
-    hold.animate([{opacity:1}, {opacity:0}], {duration:500, easing:'ease-in-out'});
-    caption.animate([{opacity:0},{opacity:1}], 440);
+    // The outgoing frame stays opaque until the new frame has actually painted.
+    hold.style.opacity = '0';
+    fading = hold.animate([{opacity:1},{opacity:0}],
+      {delay:34,fill:'backwards',duration:560,easing:'cubic-bezier(.37,0,.25,1)'});
   }
   segments.forEach((button, position) => {
     button.setAttribute('aria-current', position === index);
@@ -125,26 +130,27 @@ function displayScene(index) {
   });
 }
 function followReel(time) {
-  if (pending !== null || reel.seeking) return;
+  if (reel.seeking || reel.readyState < 2) return;
   let index = 0;
-  while (index + 1 < highlights.length && time + .001 >= cuts[index + 1]) index++;
-  if (index !== scene) displayScene(index);
+  while (index + 1 < highlights.length && time + .0001 >= cuts[index + 1]) index++;
+  if (pending !== null && index !== pending) return;
+  if (index !== scene || pending !== null) displayScene(index);
+  pending = null;
   const remaining = cuts[index + 1] - time;
-  if (remaining < .07 && !reel.paused) captureFrame();
-  segments[index].style.setProperty('--progress', (time - cuts[index]) / (cuts[index+1] - cuts[index]));
+  if (remaining < .15 && remaining > .018 && !reel.paused) captureFrame();
+  segments[index].style.setProperty('--progress', Math.min(1,(time - cuts[index]) / (cuts[index+1] - cuts[index])));
 }
 function showScene(index) {
   captureFrame();
   pending = (index + highlights.length) % highlights.length;
-  reel.currentTime = cuts[pending];
+  // Seek inside the incoming shot so rounding cannot show the previous last frame.
+  reel.currentTime = cuts[pending] + .055;
   syncAll();
 }
 reel.onseeked = () => {
-  if (pending !== null) {
-    displayScene(pending);
-    pending = null;
-  }
-  followReel(reel.currentTime);
+  // Paused decoders may not request another frame after a seek.
+  if (reel.paused || !reel.requestVideoFrameCallback)
+    requestAnimationFrame(() => requestAnimationFrame(() => followReel(reel.currentTime)));
 };
 if (reel.requestVideoFrameCallback) {
   function presented(_, frame) {
@@ -153,7 +159,6 @@ if (reel.requestVideoFrameCallback) {
   }
   reel.requestVideoFrameCallback(presented);
 } else {
-  // timeupdate alone can miss the final frames before a cut.
   let tick;
   const watch = () => {
     followReel(reel.currentTime);
@@ -166,7 +171,7 @@ if (reel.requestVideoFrameCallback) {
 }
 reel.onplay = reel.onpause = updatePause;
 reel.loop = true;
-setVideoPace(reel, 1.25); // 2× Smooth source, 2.5× average playback.
+setVideoPace(reel, 1); // Already paced at 2× in the source.
 reel.src = 'assets/media/hero.mp4?v=smooth51';
 function updatePause() {
   const stopped = reel.paused;
@@ -412,7 +417,8 @@ $('#film').onclick = () => {
   $('#caption').textContent = 'DreamOne';
   dialog.showModal();
   syncAll();
-  player.src = 'assets/media/overview.mp4?v=50';
+  setVideoPace(player, 1);
+  player.src = 'assets/media/overview.mp4?v=52';
   player.play().catch(() => player.focus());
 };
 $('dialog button').onclick = () => dialog.close();
@@ -473,8 +479,8 @@ function choose(index, userAction = true) {
   if (group === 'real' && demo.src.includes('/media/real/')) bridgeTask();
   else { ++taskChange; still.hidden = true; }
   demo.poster = source + '.jpg';
-  // Real-world clips already average 2× with Smooth timing. Play at 3×.
-  setVideoPace(demo, group === 'real' ? 1.5 : 0.9);
+  // Real-world clips already average 2× with Smooth timing. Keep the original timing.
+  setVideoPace(demo, group === 'real' ? 1 : 0.9);
   demo.src = source + (group === 'real' ? '.mp4?v=smooth51' : '.mp4');
   demo.setAttribute('aria-label', label);
   if (userAction) paused.delete(demo);
