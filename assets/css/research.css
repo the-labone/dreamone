@@ -29,7 +29,10 @@ h2,.story h2,.case h2 {font-size:clamp(34px,3.8vw,59px);line-height:1.09;letter-
 .simulation .list img {aspect-ratio:1}
 .simulation .list button {flex-basis:13.4%}
 .simulation .list span {font-size:12px;line-height:1.2}
-.simulation .filters {max-width:890px;margin:0 auto 14px}
+/* Keep the selector aligned to the section heading as the media changes size. */
+#demos .filters {width:100%;margin:0 0 14px;justify-content:flex-start;flex-wrap:nowrap}
+#demos .filters button {white-space:nowrap}
+#demos .stage, #demos .list {overflow-anchor:none}
 #method,.case {background:#f3ede0}
 #pipeline,#efficiency {background:#eae3d5}
 #results {background:#f6f1e6}

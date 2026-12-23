@@ -9,8 +9,6 @@ const allowAV1 = new URLSearchParams(location.search).get('codec') !== 'h264';
 const av1Renditions = new Map([
   ['assets/media/hero.mp4?v=smooth51', 'assets/media/hero-av1.mp4'],
   ['assets/media/overview.mp4?v=54', 'assets/media/overview-av1.mp4'],
-  ['assets/media/real/put-the-towel-on-the-plate.mp4?v=smooth51','assets/media/real/towel-av1.mp4'],
-  ['assets/media/real/close-the-microwave.mp4?v=smooth51','assets/media/real/microwave-av1.mp4']
 ]);
 const av1Ready = new Set();
 let avoidAv1 = false;
@@ -127,6 +125,13 @@ let scene = 0;
 // Playback timing is baked into the native-resolution exports.
 function realSource(slug) {
   return 'assets/media/real/' + slug;
+}
+
+// The two pilot files keep their published URLs. All other real tasks use the task slug.
+for (const [slug] of tasks.real) {
+  const name = slug === 'put-the-towel-on-the-plate' ? 'towel'
+    : slug === 'close-the-microwave' ? 'microwave' : slug;
+  av1Renditions.set(realSource(slug) + '.mp4?v=smooth51', 'assets/media/real/' + name + '-av1.mp4');
 }
 
 function allowed(element) {
@@ -315,7 +320,15 @@ const trials = Array.from({length:6}, (_, i) => {
   setVideoPace(video);
   video.muted = video.loop = video.playsInline = true;
   video.preload = 'none';
-  video.src = `assets/media/transfer/trial${i}.mp4`;
+  const source = `assets/media/transfer/trial${i}.mp4`;
+  if (i < 3 || !allowAV1) video.src = source;
+  else {
+    av1Renditions.set(source, `assets/media/transfer/trial${i}-av1.mp4`);
+    probes[0].then(() => {
+      selectSource(video, source, 40);
+      if (visible.has(sequence)) trialRows[1].sync();
+    });
+  }
   video.poster = 'assets/media/transfer/trial' + i + '.jpg';
   video.setAttribute('aria-label', (i < 3 ? 'Milk' : 'Lemon') + ' · ' + ['Base policy','Dream','DreamOne'][i % 3]);
   if (i % 3 === 0) {

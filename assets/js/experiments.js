@@ -260,9 +260,22 @@ const comparisons = [
     washes.forEach((wash,i)=>wash.classList.toggle('active',i===index));
     curves.forEach(line=>line.querySelectorAll('.dot').forEach((dot,i)=>dot.classList.toggle('active',i===index)));
   };
-  document.querySelectorAll('.level-hit').forEach((area,i)=>{
-    area.onpointerenter = area.onfocus = () => highlightLevel(i);
-    area.onpointerleave = area.onblur = () => highlightLevel(-1);
+  // A touch pointer can leave immediately after focus. Keep its selected level visible.
+  const levelsHit = [...document.querySelectorAll('.level-hit')];
+  levelsHit.forEach((area,i)=>{
+    area.onfocus = () => highlightLevel(i);
+    area.onblur = () => highlightLevel(-1);
+    // Scrolling a focused chart under a stationary pointer also fires pointerenter.
+    // Only an actual mouse move should override its keyboard selection.
+    area.onpointermove = event => {
+      if (event.pointerType === 'mouse' && matchMedia('(hover:hover)').matches)
+        highlightLevel(i);
+    };
+    area.onpointerleave = () => highlightLevel(levelsHit.indexOf(document.activeElement));
+    area.onclick = () => {
+      area.focus({preventScroll:true});
+      highlightLevel(i);
+    };
   });
 
   const suites=['Spatial','Object','Goal','Average'];
