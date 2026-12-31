@@ -28,9 +28,26 @@ function clearSourceWatch(video) {
   sourceWatchers.get(video)?.abort();
   sourceWatchers.delete(video);
 }
+// Keep the 4K fallback files outside the Pages size budget.
+const remoteClips = new Set([
+  "assets/media/real/hang-the-towel.mp4",
+  "assets/media/real/insert-the-marker-into-the-mug.mp4",
+  "assets/media/real/move-the-green-grapes-from-the-white-plate-into-the-green-bowl.mp4",
+  "assets/media/real/move-the-purple-grapes-from-the-white-plate-into-the-metal-pan.mp4",
+  "assets/media/real/put-the-bread-into-the-green-bowl.mp4",
+  "assets/media/real/put-the-bread-into-the-metal-pan.mp4",
+  "assets/media/real/put-the-green-bottle-into-the-green-bowl.mp4",
+  "assets/media/real/put-the-lemon-on-the-white-plate.mp4",
+  "assets/media/real/put-the-orange-on-the-white-plate.mp4",
+  "assets/media/real/put-the-screwdriver-on-the-white-plate.mp4",
+  "assets/media/real/stack-the-blue-bowl-on-the-green-bowl.mp4"
+]);
 function selectSource(video, original, rate) {
   clearSourceWatch(video);
   const candidate = av1Renditions.get(original);
+  if (remoteClips.has(original.split('?')[0])) {
+    original = 'https://raw.githubusercontent.com/the-labone/dreamone/389398034a2932243bb7188726623db360f61bd9/' + original;
+  }
   if (!candidate || avoidAv1 || !av1Ready.has(rate)) {
     video.src = original;
     return;
