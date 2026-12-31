@@ -2,7 +2,7 @@
 
 **Video-Only Dreaming Enables Self-Improving Unified World-Action Models**
 
-[Read the paper](paper/DreamOne.pdf) · [Website entry point](index.html)
+[Read the paper](paper/DreamOne.pdf) · [Project website](https://projects.thelabone.org/dreamone/)
 
 ## Local preview
 
@@ -12,17 +12,15 @@ Run the following command from the repository root and open [localhost:8000](htt
 python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-## Private deployment
+## GitHub Pages
 
-The website is static and works at the domain root or under a path such as `/dreamone/`. Use this command to export a clean site from the current commit.
+The site is published from the root of the `gh-pages` branch. To publish a new version, push the reviewed changes to `main`, then run the following command from the repository root with Git, Python 3 and Node.js installed.
 
 ```sh
-git archive --format=zip --output=../dreamone-site.zip HEAD index.html .nojekyll assets paper
+python3 scripts/publish.py
 ```
 
-Extract the archive into the document root of an access-controlled host. Require authentication for the entire directory, including videos and the PDF. The archive itself has no access controls.
-
-The [GitHub Pages workflow](.github/workflows/pages.yml) runs manually from `main`. It requires an existing **private** Pages site configured for GitHub Actions. It stops if the site is public, missing, or its visibility cannot be verified. A push never publishes the site. See [GitHub’s private Pages requirements](https://docs.github.com/en/pages/getting-started-with-github-pages/changing-the-visibility-of-your-github-pages-site).
+The script publishes only the static site and paper. To stay below the [GitHub Pages size limit](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), it serves some 4K H.264 fallback videos from the corresponding commit on GitHub. Keep the repository public for these links to work. All AV1 videos are included directly in the site.
 
 ## Project files
 
