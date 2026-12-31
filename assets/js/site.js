@@ -8,7 +8,7 @@ function setVideoPace(video, rate = 0.9) {
 const allowAV1 = new URLSearchParams(location.search).get('codec') !== 'h264';
 const av1Renditions = new Map([
   ['assets/media/hero.mp4?v=smooth51', 'assets/media/hero-av1.mp4'],
-  ['assets/media/overview.mp4?v=54', 'assets/media/overview-av1.mp4'],
+  ['assets/media/overview.mp4?v=72', 'assets/media/overview-av1.mp4?v=72'],
 ]);
 const av1Ready = new Set();
 let avoidAv1 = false;
@@ -407,7 +407,8 @@ function setupIllustration(root) {
     ['Learning from dreams', 'Successful dreams improve the policy ', 'without new action data.', [40,29,653,365]],
     ['Beyond one task', 'The same approach extends ', 'to a broader range of tasks.', [426,48,392,380]]
   ];
-  let page = 0, running = false, remaining = 5000, started, timer, pan;
+  const overviewMs = 3000, stepMs = 5000;
+  let page = 0, running = false, remaining = overviewMs, started, timer, pan;
   const cards = pages.map(([label,first,last], j) => {
     const node = j ? card.cloneNode(true) : card;
     if (j) {
@@ -451,7 +452,8 @@ function setupIllustration(root) {
   function render(next) {
     const previous = page;
     page = next;
-    remaining = 5000;
+    remaining = page === 0 ? overviewMs : stepMs;
+    root.style.setProperty('--illustration-duration', remaining + 'ms');
     root.dataset.step = page ? String(page-1) : 'overview';
     cards.forEach((node,j)=>{
       node.classList.toggle('leaving',j===previous && j!==page);
@@ -600,7 +602,7 @@ $('#film').onclick = () => {
   dialog.showModal();
   syncAll();
   setVideoPace(player, 1);
-  selectSource(player, 'assets/media/overview.mp4?v=54', 60);
+  selectSource(player, 'assets/media/overview.mp4?v=72', 60);
   player.play().catch(() => player.focus());
 };
 $('dialog button').onclick = () => dialog.close();

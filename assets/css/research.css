@@ -747,7 +747,7 @@ main .dark h2 span {color:rgb(241 235 221/.66)}
   #method .method-title.leaving {animation:turnAway .32s ease-in both}
   #method .method-title[aria-hidden=false] {animation:turnIn .48s .27s cubic-bezier(.18,.75,.25,1) backwards}
   #method .drawing :is(.tree,.tree + text,.dream-strip,.seen-context,.update-path) {transition:opacity .75s ease}
-  #method .illustration-player .track button[aria-pressed=true]::after {animation:timer 5s linear both;animation-play-state:paused}
+  #method .illustration-player .track button[aria-pressed=true]::after {animation:timer var(--illustration-duration,5s) linear both;animation-play-state:paused}
   #method.running .illustration-player .track button[aria-pressed=true]::after {animation-play-state:running}
   #method:not(.running) .track button[aria-pressed=true]::before {background:#a75336}
   #method .current-part .loop-arrow {animation:flowDash 4.5s linear infinite}
