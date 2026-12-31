@@ -46,7 +46,7 @@ function selectSource(video, original, rate) {
   clearSourceWatch(video);
   const candidate = av1Renditions.get(original);
   if (remoteClips.has(original.split('?')[0])) {
-    original = 'https://raw.githubusercontent.com/the-labone/dreamone/58b7e60b4899a5abd61a63da3dbfab39bc5276de/' + original;
+    original = 'https://raw.githubusercontent.com/the-labone/dreamone/07780b141fc9c0317f12b5106d56148dc1295f20/' + original;
   }
   if (!candidate || avoidAv1 || !av1Ready.has(rate)) {
     video.src = original;
