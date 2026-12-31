@@ -84,23 +84,23 @@ function buildFigures() {
     '</filter><clipPath id="canopy">'+rect(0,0,820,445,0,'white')+'</clipPath><clipPath id="learned"><circle cx="326" cy="399" r="555"/></clipPath></defs>'+
     '<g class="tree" filter="url(#treeInk)" clip-path="url(#canopy)"><g class="dormant">'+tree+'</g><g clip-path="url(#learned)">'+tree+'</g></g>'+
     label(326,434,'Robot task distribution',14,ink,600)+
-    group(0,'<g mask="url(#coverageTrim)">'+plate(43,39.6,40.9,300.4,369.4)+vector('coverage')+'</g>'+
+    group(0,'<g class="seen-context"><g mask="url(#coverageTrim)">'+plate(43,39.6,40.9,300.4,369.4)+vector('coverage')+'</g>'+
       line('M29 294V150','#82979b',true,true)+
       label(29,141,'Unseen',13.5,'#5e736b',650,true)+label(29,314,'Seen',13.5,blue,650,true)+
       card('known',59,251,146.6,'Policy succeeds','Seen: Close drawer',blue)+
-      card('base',59,68.5,146.6,'Policy fails','Unseen: Remove towel',red)+
-      label(244,258,'Without',12,ink,430,true)+label(244,272,'DreamOne',12,ink,430,true))+
+      label(244,258,'Without',12,ink,430,true)+label(244,272,'DreamOne',12,ink,430,true)+'</g>'+
+      card('base',59,68.5,146.6,'Policy fails','Unseen: Remove towel',red))+
     group(1,plate(45,278,216.1,192.6,113.6)+vector('model')+
       ['Text','Video','Action'].map((t,j)=>label(314+j*58,229,t,12,['#99876d',blue,green][j],600)).join('')+
       repeat(3,j=>[236,294].map(y=>repeat(4,k=>rect(290+j*58+k*12.4,y,10.5,11,2.1,colors[j]))).join(''))+
       label(372,276,'Unified WAMs',17.5,ink,600)+
-      flowArrow('M278 227.4H253Q243.8 227.4 243.8 218V171','M240.8 175L243.8 170.2L246.8 175')+
+      '<g class="dream-strip">'+flowArrow('M278 227.4H253Q243.8 227.4 243.8 218V171','M240.8 175L243.8 170.2L246.8 175')+
       plate(76,225.9,201.3,43.5,21.4)+label(245,206,'Dream',12,ink,430,true)+
-      label(368,68,'Dreaming succeeds',14.5,ink,600)+film(['approach','grasp','lift'],228,78,280,91,9))+
-    group(2,flowArrow('M498.9 171V218Q498.9 227.4 490 227.4H466','M470 224.4L465.3 227.4L470 230.4')+
+      label(368,68,'Dreaming succeeds',14.5,ink,600)+film(['approach','grasp','lift'],228,78,280,91,9)+'</g>')+
+    group(2,'<g class="update-path">'+flowArrow('M498.9 171V218Q498.9 227.4 490 227.4H466','M470 224.4L465.3 227.4L470 230.4')+
       plate(78,481.1,197.3,43.5,23.7)+label(499,206,'Update',12,ink,430,true)+
       label(372,194,'Video-only finetuning',13,ink,430,true)+
-      plate(47,308.5,338.2,126.8,38.1)+label(370,354,'DreamOne',20,green,600)+
+      '</g>'+plate(47,308.5,338.2,126.8,38.1)+label(370,354,'DreamOne',20,green,600)+
       card('improved',528,68.5,146.6,'Policy succeeds','Unseen: Remove towel',green))+
     group(3,plate(74,558.1,220.5,118.1,43.5)+
       label(613,228,'Generalize to',14,green,600)+label(613,245,'multiple tasks',14,green,600)+

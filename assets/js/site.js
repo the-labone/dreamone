@@ -219,17 +219,24 @@ function followReel(time) {
   if (remaining < .095 && remaining > .018 && !reel.paused) captureFrame();
   segments[index].style.setProperty('--progress', Math.min(1,(time - cuts[index]) / (cuts[index+1] - cuts[index])));
 }
+function seekRequestedScene() {
+  if (pending === null || reel.readyState < 1) return;
+  // Seek inside the incoming shot so rounding cannot show the previous last frame.
+  reel.currentTime = cuts[pending] + .055;
+}
 function showScene(index) {
   captureFrame();
   pending = (index + highlights.length) % highlights.length;
-  // Seek inside the incoming shot so rounding cannot show the previous last frame.
-  reel.currentTime = cuts[pending] + .055;
+  seekRequestedScene();
   syncAll();
 }
+// A click can arrive before the first source or the fallback has metadata.
+reel.addEventListener('loadedmetadata', seekRequestedScene);
 reel.onseeked = () => {
-  // Paused decoders may not request another frame after a seek.
-  if (reel.paused || !reel.requestVideoFrameCallback)
-    requestAnimationFrame(() => requestAnimationFrame(() => followReel(reel.currentTime)));
+  // A paused decoder may not send a frame callback. Ignore stale seeks.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (pending !== null && !reel.seeking) followReel(reel.currentTime);
+  }));
 };
 if (reel.requestVideoFrameCallback) {
   function presented(_, frame) {
@@ -262,8 +269,8 @@ function updatePause() {
   $('#pause').textContent = stopped ? '▶' : 'Ⅱ';
   $('#pause').setAttribute('aria-label', (stopped ? 'Play' : 'Pause') + ' background video');
 }
-$('#back').onclick = () => showScene(scene - 1);
-$('#forward').onclick = () => showScene(scene + 1);
+$('#back').onclick = () => showScene((pending ?? scene) - 1);
+$('#forward').onclick = () => showScene((pending ?? scene) + 1);
 $('#pause').onclick = () => {
   if (reel.paused) paused.delete(hero);
   else paused.add(hero);
@@ -385,22 +392,121 @@ const trialRows = [trials.slice(0,3), trials.slice(3)].map((clips,row) => {
   return {sync};
 });
 
-const chapters = [
-  [
-    ['Attempt','The base policy can close the drawer, but it leaves the towel on the stand on an unseen task.'],
-    ['Dream','The same model predicts how to grasp the towel and lift it off the stand.'],
-    ['Improve','After training on successful dreams, the robot removes the towel and puts it on the plate.'],
-    ['Transfer','The same approach applies to a broader range of tasks.']
-  ],[
+// The overview and each close-up share the original paper illustration.
+function setupIllustration(root) {
+  const heading = root.querySelector('.story-head');
+  const card = heading.firstElementChild;
+  const diagram = root.querySelector('.drawing');
+  const track = root.querySelector('.track');
+  const play = root.querySelector('.play-story');
+  const compact = matchMedia('(max-width: 700px)');
+  const pages = [
+    [card.querySelector('.kicker').textContent, '', '', [0,0,820,447]],
+    ['The problem', 'Policies succeed on seen tasks ', 'but can fail on unseen ones.', [0,34,246,361]],
+    ['Video dreaming', 'We elicit successful dreams ', 'even when the policy fails.', [37,22,482,365]],
+    ['Learning from dreams', 'Successful dreams improve the policy ', 'without new action data.', [40,29,653,365]],
+    ['Beyond one task', 'The same approach extends ', 'to a broader range of tasks.', [426,48,392,380]]
+  ];
+  let page = 0, running = false, remaining = 5000, started, timer, pan;
+  const cards = pages.map(([label,first,last], j) => {
+    const node = j ? card.cloneNode(true) : card;
+    if (j) {
+      node.querySelector('.kicker').textContent = label;
+      const title = node.querySelector('h2');
+      title.removeAttribute('id');
+      const accent = document.createElement('span');
+      accent.textContent = last;
+      title.replaceChildren(first,accent);
+      heading.append(node);
+    }
+    node.setAttribute('aria-hidden',j !== 0);
+    return node;
+  });
+  const buttons = pages.map(([label], j) => {
+    const button = document.createElement('button');
+    button.title = j ? label : 'Overview';
+    button.setAttribute('aria-label',button.title);
+    button.onclick = () => select(j);
+    track.append(button);
+    return button;
+  });
+  function frameDiagram(animate) {
+    cancelAnimationFrame(pan);
+    const target = pages[compact.matches ? page : 0][3];
+    const from = diagram.getAttribute('viewBox').split(' ').map(Number);
+    if (!animate || reduced || !compact.matches) {
+      diagram.setAttribute('viewBox',target.join(' '));
+      return;
+    }
+    const start = performance.now();
+    function move(now) {
+      const t = Math.min(1,Math.max(0,(now-start)/880));
+      const u = t*t*(3-2*t);
+      diagram.setAttribute('viewBox',target.map((v,i)=>from[i]+u*(v-from[i])).join(' '));
+      if (t<1) pan=requestAnimationFrame(move);
+    }
+    pan=requestAnimationFrame(move);
+  }
+  const groups = [...diagram.querySelectorAll('[data-point]')];
+  function render(next) {
+    const previous = page;
+    page = next;
+    remaining = 5000;
+    root.dataset.step = page ? String(page-1) : 'overview';
+    cards.forEach((node,j)=>{
+      node.classList.toggle('leaving',j===previous && j!==page);
+      node.setAttribute('aria-hidden',j!==page);
+      buttons[j].setAttribute('aria-pressed',j===page);
+    });
+    groups.forEach((group,j)=>group.classList.toggle('current-part',j===page-1));
+    frameDiagram(previous!==page);
+  }
+  function sync() {
+    const active = allowed(root);
+    const stopped = paused.has(root);
+    play.textContent = stopped ? '▶' : 'Ⅱ';
+    play.setAttribute('aria-label',stopped ? 'Play animation' : 'Pause animation');
+    if (active === running) return;
+    running = active;
+    root.classList.toggle('running',active);
+    clearTimeout(timer);
+    if (!active) {
+      remaining = Math.max(0,remaining - (performance.now()-started));
+      return;
+    }
+    started = performance.now();
+    timer = setTimeout(()=>{
+      running = false;
+      render((page+1)%pages.length);
+      sync();
+    },remaining);
+  }
+  function select(j) {
+    paused.add(root);
+    sync();
+    render(j);
+  }
+  groups.forEach((node,j)=>node.onclick=()=>select(j+1));
+  play.onclick=()=>{
+    if (paused.has(root)) paused.delete(root);
+    else paused.add(root);
+    sync();
+  };
+  compact.addEventListener('change',()=>frameDiagram(false));
+  render(0);
+  sync();
+  return {sync};
+}
+
+const animations = stories.map((root, i) => {
+  if (i === 0) return setupIllustration(root);
+  const track = root.querySelector('.track');
+  const steps = [
     ['Imagine','The model expands the instruction into detailed descriptions and imagines several possible futures.'],
     ['Evaluate','The model applies its video understanding capabilities to evaluate whether the robot manipulates the right object and achieves the intended goal. It discards the failed attempt.'],
     ['Train','Training combines expert demonstrations of seen tasks with selected dreams. No action data is needed for unseen tasks.'],
     ['Act','Learning from its own dreams improves the model’s action generalization to unseen tasks.']
-  ]
-];
-const animations = stories.map((root, i) => {
-  const track = root.querySelector('.track');
-  const steps = chapters[i];
+  ];
   let step = 0, timer, running;
   const play = document.createElement('button');
   play.className = 'play-story';
@@ -411,36 +517,21 @@ const animations = stories.map((root, i) => {
   });
   const controls = steps.map(([label], j) => {
     const button = document.createElement('button');
-    button.textContent = (i ? '0' + (j+1) + '  ' : '') + label;
+    button.textContent = '0' + (j+1) + '  ' + label;
     button.onclick = () => {
       paused.add(root);
-      if (!i) root.classList.add('manual-step');
       render(j);
       sync();
     };
-    if (!i) {
-      button.setAttribute('aria-label', label);
-      button.title = label;
-      button.textContent = '';
-    }
     track.append(button);
     return button;
   });
-  if (i) track.append(play);
-  else {
-    const bar = root.querySelector('.illustration-player');
-    track.setAttribute('role', 'group');
-    track.setAttribute('aria-label', 'Illustration steps');
-    bar.insertBefore(play, track);
-  }
+  track.append(play);
   // Share a grid cell so the tallest caption sets the height before playback.
   const captions = [];
   const note = root.querySelector('.story-controls p');
-  const phrases = i
-    ? ['possible futures', 'video understanding capabilities',
-       'No action data is needed for unseen tasks', 'action generalization to unseen tasks']
-    : ['leaves the towel on the stand', 'grasp the towel and lift it off the stand',
-    'successful dreams', 'a broader range of tasks'];
+  const phrases = ['possible futures', 'video understanding capabilities',
+    'No action data is needed for unseen tasks', 'action generalization to unseen tasks'];
   steps.forEach(([,copy], j) => {
     const line = document.createElement('span');
     const [before, after] = copy.split(phrases[j]);
@@ -455,7 +546,7 @@ const animations = stories.map((root, i) => {
     step = index;
     root.dataset.step = step;
     const drawing = viewport.querySelector('.drawing');
-    const focus = (i ? [.25,.27,.75,.75] : [.19,.46,.69,.85])[step];
+    const focus = [.25,.27,.75,.75][step];
     viewport.scrollTo({left:drawing.clientWidth*focus - viewport.clientWidth/2,
       behavior: reduced || !visible.has(root) ? 'instant' : 'smooth'});
     root.querySelectorAll('[data-point]').forEach(node => {
@@ -481,7 +572,6 @@ const animations = stories.map((root, i) => {
     play.setAttribute('aria-label', paused.has(root) ? 'Play animation' : 'Pause animation');
   }
   play.onclick = () => {
-    root.classList.remove('manual-step');
     if (paused.has(root)) paused.delete(root);
     else paused.add(root);
     sync();
@@ -495,13 +585,13 @@ const animations = stories.map((root, i) => {
 displayScene(0);
 const observer = new IntersectionObserver(entries => {
   for (const entry of entries) {
-    if (entry.intersectionRatio >= .2) {
+    if (entry.intersectionRatio >= (entry.target === stories[0] ? .6 : .2)) {
       visible.add(entry.target);
       if (entry.target.matches('.charts')) entry.target.classList.add('entered');
     } else visible.delete(entry.target);
   }
   syncAll();
-}, {threshold:.2});
+}, {threshold:[.2,.6]});
 [hero, demo, ...stories, sequence, $('.charts')].forEach(element => observer.observe(element));
 document.addEventListener('visibilitychange', syncAll);
 
