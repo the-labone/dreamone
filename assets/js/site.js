@@ -8,7 +8,7 @@ function setVideoPace(video, rate = 0.9) {
 const allowAV1 = new URLSearchParams(location.search).get('codec') !== 'h264';
 const av1Renditions = new Map([
   ['assets/media/hero.mp4?v=smooth51', 'assets/media/hero-av1.mp4'],
-  ['assets/media/overview.mp4?v=74', 'assets/media/overview-av1.mp4?v=74'],
+  ['assets/media/overview.mp4?v=76', 'assets/media/overview-av1.mp4?v=76'],
 ]);
 const av1Ready = new Set();
 let avoidAv1 = false;
@@ -46,7 +46,7 @@ function selectSource(video, original, rate) {
   clearSourceWatch(video);
   const candidate = av1Renditions.get(original);
   if (remoteClips.has(original.split('?')[0])) {
-    original = 'https://raw.githubusercontent.com/the-labone/dreamone/4fd029f3f3d2a1fba2db955213a1eb9d7afcfcc2/' + original;
+    original = 'https://raw.githubusercontent.com/the-labone/dreamone/010f408602e414ed1808fe084ce752e109cc9708/' + original;
   }
   if (!candidate || avoidAv1 || !av1Ready.has(rate)) {
     video.src = original;
@@ -619,7 +619,7 @@ $('#film').onclick = () => {
   dialog.showModal();
   syncAll();
   setVideoPace(player, 1);
-  selectSource(player, 'assets/media/overview.mp4?v=74', 60);
+  selectSource(player, 'assets/media/overview.mp4?v=76', 60);
   player.play().catch(() => player.focus());
 };
 $('dialog button').onclick = () => dialog.close();
