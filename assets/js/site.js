@@ -8,7 +8,7 @@ function setVideoPace(video, rate = 0.9) {
 const allowAV1 = new URLSearchParams(location.search).get('codec') !== 'h264';
 const av1Renditions = new Map([
   ['assets/media/hero.mp4?v=smooth51', 'assets/media/hero-av1.mp4'],
-  ['assets/media/overview.mp4?v=74', 'assets/media/overview-av1.mp4?v=74'],
+  ['assets/media/overview.mp4?v=76', 'assets/media/overview-av1.mp4?v=76'],
 ]);
 const av1Ready = new Set();
 let avoidAv1 = false;
@@ -602,7 +602,7 @@ $('#film').onclick = () => {
   dialog.showModal();
   syncAll();
   setVideoPace(player, 1);
-  selectSource(player, 'assets/media/overview.mp4?v=74', 60);
+  selectSource(player, 'assets/media/overview.mp4?v=76', 60);
   player.play().catch(() => player.focus());
 };
 $('dialog button').onclick = () => dialog.close();
